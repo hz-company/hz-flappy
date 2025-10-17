@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ar">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>HZ Flappy</title>
+  <style>
+    :root{
+      --bg:#7ec8ff;
+      --ground:#c77b3d;
+      --pipe:#2b8a3e;
+      --bird:#ffcc00;
+      --panel-bg: rgba(255,255,255,0.92);
+      --accent:#2b6ef6;
+      --text:#0b1733;
+    }
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: linear-gradient(#aee0ff,var(--bg));
+      overflow: hidden;
+    }
+    .game-wrap {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      box-shadow: none;
+      border-radius: 0;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    header{
+      display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid rgba(11,23,51,0.06)
+    }
+    header h1{font-size:18px;margin:0;color:var(--text)}
+    header p{margin:0;color:rgba(11,23,51,0.6);font-size:13px}
+    .canvas-wrap{flex:1; position:relative; background:var(--bg)}
+    canvas{display:block;width:100%;height:100%;background:linear-gradient(#9fdcff,#7ec8ff); touch-action:none}
+    .ui{
+      position:absolute;left:12px;top:12px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.85);backdrop-filter: blur(4px);
+      box-shadow:0 6px 18px rgba(11,23,51,0.08); color:var(--text); font-weight:600; font-size:14px;
+    }
+    .center-msg{
+      position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;padding:18px;border-radius:12px;
+      background:linear-gradient(180deg, rgba(255,255,255,0.96), rgba(255,255,255,0.88));
+      box-shadow: 0 12px 30px rgba(11,23,51,0.12); width:85%;
+    }
+    .btn{appearance:none;border:0;background:var(--accent);color:white;padding:8px 12px;border-radius:8px;font-weight:700;cursor:pointer;margin-top:8px}
+    .small{font-size:13px;color:rgba(11,23,51,0.7);margin-top:6px}
+    footer{padding:10px 14px;border-top:1px solid rgba(11,23,51,0.06);display:flex;justify-content:space-between;align-items:center}
+    .footer-left{color:rgba(11,23,51,0.7);font-size:13px}
+    .footer-right{font-weight:700;color:var(--accent)}
+  </style>
+</head>
+<body>
+  <div class="game-wrap" role="application" aria-label="HZ Flappy game">
+    <header>
+      <div>
+        <h1>HZ Flappy</h1>
+        <p>اضغط أو انقر مساحة للبدء — حاول تجاوز الأنابيب!</p>
+      </div>
+    </header>
+
+    <div class="canvas-wrap">
+      <canvas id="game"></canvas>
+      <div class="ui" id="scoreUI">النتيجة: <span id="score">0</span></div>
+
+      <div id="startScreen" class="center-msg" aria-hidden="false">
+        <h2 style="margin:0;color:var(--text)">مرحبا بك في HZ Flappy</h2>
+        <p class="small">اضغط/انقر أو اضغط مفتاح المسافة للبدء. تجاوز الأنابيب واحصل على أعلى نتيجة!</p>
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:8px">
+          <button class="btn" id="startBtn">ابدأ اللعبة</button>
+          <button class="btn" id="howBtn" style="background:#2b6ef6">كيفية اللعب</button>
+        </div>
+      </div>
+
+      <div id="gameOver" class="center-msg" style="display:none" aria-hidden="true">
+        <h2 style="margin:0;color:var(--text)">Game Over</h2>
+        <p class="small" id="finalScore">نتيجهك: 0</p>
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:8px">
+          <button class="btn" id="restartBtn">إعادة اللعب (R)</button>
+        </div>
+      </div>
+
+    </div>
+
+    <footer>
+      <div class="footer-left">مبني بواسطة HZ</div>
+      <div class="footer-right">متوافق مع الموبايل</div>
+    </footer>
+  </div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d', { alpha:true });
+
+  let W,H;
+  function setupCanvasSize(){
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    canvas.style.width = window.innerWidth + 'px';
+    canvas.style.height = window.innerHeight + 'px';
+    W = canvas.width;
+    H = canvas.height;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  window.addEventListener('resize', setupCanvasSize);
+  setupCanvasSize();
+
+  let bird, pipes, score, frame, playing, gameOverFlag, pipeGap, pipeSpacing, gravity, jumpStrength, pipeSpeed;
+
+  function resetGame(){
+    bird = { x: 100, y: H/8, w:36, h:26, vy:0, rot:0 };
+    pipes = [];
+    score = 0;
+    frame = 0;
+    pipeGap = Math.max(140, Math.min(220, Math.floor(H/5)));
+    pipeSpacing = 140;
+    gravity = 0.5;
+    jumpStrength = -9.5;
+    pipeSpeed = 2.4;
+    playing = false;
+    gameOverFlag = false;
+    document.getElementById('score').textContent = score;
+  }
+
+  function addPipe(){
+    const margin = 60;
+    const minTop = margin;
+    const maxTop = H - margin - pipeGap - 80;
+    const topY = Math.random() * (Math.max(minTop, maxTop) - minTop) + minTop;
+    pipes.push({ x: W / (window.devicePixelRatio || 1), top: topY, passed: false });
+  }
+
+  function drawBird(){
+    ctx.save();
+    ctx.translate(bird.x, bird.y);
+    ctx.rotate(bird.rot);
+    ctx.beginPath();
+    roundRect(ctx, -bird.w/2, -bird.h/2, bird.w, bird.h, 6);
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bird') || '#ffcc00';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(bird.w*0.12, -bird.h*0.08, 3.6, 0, Math.PI*2);
+    ctx.fillStyle = '#000';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(bird.w/2,0);
+    ctx.lineTo(bird.w/2+10,4);
+    ctx.lineTo(bird.w/2+10,-6);
+    ctx.closePath();
+    ctx.fillStyle = '#ff7a00';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawPipes(){
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--pipe') || '#2b8a3e';
+    pipes.forEach(p => {
+      const x=p.x, w=78;
+      roundRect(ctx,x,0,w,p.top,8); ctx.fill();
+      roundRect(ctx,x,p.top+pipeGap,w,H-(p.top+pipeGap),8); ctx.fill();
+      ctx.fillStyle='rgba(0,0,0,0.06)';
+      ctx.fillRect(x-6,p.top-12,w+12,12);
+      ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--pipe') || '#2b8a3e';
+    });
+  }
+
+  function drawGround(){
+    const groundHeight=60;
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--ground') || '#c77b3d';
+    ctx.fillRect(0,H-groundHeight,W/(window.devicePixelRatio||1),groundHeight);
+  }
+
+  function roundRect(ctx,x,y,w,h,r){
+    const radius=Math.min(r,w/2,h/2);
+    ctx.beginPath();
+    ctx.moveTo(x+radius,y);
+    ctx.arcTo(x+w,y,x+w,y+h,radius);
+    ctx.arcTo(x+w,y+h,x,y+h,radius);
+    ctx.arcTo(x,y+h,x,y,radius);
+    ctx.arcTo(x,y,x+w,y,radius);
+    ctx.closePath();
+  }
+
+  function update(){
+    if(!playing) return;
+    frame++;
+    if(score>0 && score%5===0){ pipeSpeed=2.4+Math.min(2.6,score*0.08); pipeGap=Math.max(110, Math.floor((H/5)-Math.floor(score*1.2))); }
+
+    bird.vy += gravity;
+    bird.y += bird.vy;
+    bird.rot = Math.max(-0.6, Math.min(0.8, bird.vy*0.04));
+
+    if(frame % Math.max(80,Math.floor(130-score*2))===0) addPipe();
+
+    for(let i=pipes.length-1;i>=0;i--){
+      const p=pipes[i];
+      p.x-=pipeSpeed;
+      if(!p.passed && p.x+78 < bird.x-bird.w/2){ p.passed=true; score++; document.getElementById('score').textContent=score; }
+      if(p.x+100<0) pipes.splice(i,1);
+    }
+
+    const groundLevel = H-60;
+    if(bird.y+bird.h/2>=groundLevel){ bird.y=groundLevel-bird.h/2; endGame(); }
+
+    for(const p of pipes){
+      const bx=bird.x-bird.w/2, by=bird.y-bird.h/2, bw=bird.w, bh=bird.h, px=p.x, pw=78, topH=p.top, bottomY=p.top+pipeGap;
+      if(rectsOverlap(bx,by,bw,bh,px,0,pw,topH) || rectsOverlap(bx,by,bw,bh,px,bottomY,pw,H-bottomY)) endGame();
+    }
+  }
+
+  function rectsOverlap(ax,ay,aw,ah,bx,by,bw,bh){
+    return ax<bx+bw && ax+aw>bx && ay<by+bh && ay+ah>by;
+  }
+
+  function endGame(){
+    if(gameOverFlag) return;
+    gameOverFlag=true;
+    playing=false;
+    document.getElementById('finalScore').textContent='نتيجهك: '+score;
+    document.getElementById('gameOver').style.display='block';
+    document.getElementById('gameOver').ariaHidden='false';
+    bird.vy=6;
+  }
+
+  function render(){
+    ctx.clearRect(0,0,W/(window.devicePixelRatio||1),H/(window.devicePixelRatio||1));
+    const width=W/(window.devicePixelRatio||1), height=H/(window.devicePixelRatio||1);
+    const g=ctx.createLinearGradient(0,0,0,height);
+    g.addColorStop(0,'#9fdcff'); g.addColorStop(1,'#7ec8ff');
+    ctx.fillStyle=g; ctx.fillRect(0,0,width,height);
+    drawClouds();
+    drawPipes();
+    drawGround();
+    drawBird();
+    if(!playing && !gameOverFlag){
+      ctx.save(); ctx.font='14px Inter, Arial'; ctx.fillStyle='rgba(11,23,51,0.55)'; ctx.textAlign='center';
+      ctx.fillText('اضغط/انقر أو اضغط المسافة للبدء', width/2, height-22); ctx.restore();
+    }
+    requestAnimationFrame(render);
+  }
+
+  let cloudOffset=0;
+  function drawClouds(){ cloudOffset+=0.2; const c1x=(Math.sin(frame*0.01)*30)%(W/(window.devicePixelRatio||1));
+    ctx.fillStyle='rgba(255,255,255,0.9)';
+    drawCloud(c1x+30,60,42); drawCloud(c1x+220+cloudOffset*0.2,90,34); drawCloud(c1x+360-cloudOffset*0.15,40,28);
+  }
+  function drawCloud(cx,cy,size){ ctx.beginPath(); ctx.ellipse(cx,cy,size*1.6,size,0,0,Math.PI*2);
+    ctx.ellipse(cx+size*0.9,cy+4,size*1.1,size*0.8,0,0,Math.PI*2); ctx.ellipse(cx-size*0.9,cy+4,size*1.1,size*0.8,0,0,Math.PI*2); ctx.fill();
+  }
+
+  function flap(){ if(gameOverFlag) return; bird.vy=jumpStrength; playing=true;
+    document.getElementById('startScreen').style.display='none';
+    document.getElementById('startScreen').ariaHidden='true';
+  }
+
+  resetGame(); render();
+  setInterval(update,1000/60);
+
+  window.addEventListener('keydown',e=>{
+    if(e.code==='Space'){ e.preventDefault(); if(!playing && gameOverFlag) return; if(gameOverFlag) return; flap(); }
+    if(e.key.toLowerCase()==='r' && gameOverFlag){ document.getElementById('gameOver').style.display='none'; resetGame(); }
+  });
+
+  canvas.addEventListener('pointerdown', e=>{ e.preventDefault(); if(gameOverFlag) return; flap(); });
+  document.getElementById('startBtn').addEventListener('click',()=>{ document.getElementById('startScreen').style.display='none'; resetGame(); playing=true; });
+  document.getElementById('howBtn').addEventListener('click',()=>{ alert('اضغط/انقر أو اضغط مفتاح المسافة للبدء. تجاوز الأنابيب واحصل على أعلى نتيجة. بعد Game Over اضغط إعادة اللعب أو R.'); });
+  document.getElementById('restartBtn').addEventListener('click',()=>{ document.getElementById('gameOver').style.display='none'; resetGame(); });
+  canvas.addEventListener('touchstart',e=>{ e.preventDefault();},{passive:false});
+
+  setInterval(()=>{ if(bird.y-bird.h/2<8) bird.y=bird.h/2+8; bird.w=36+Math.max(0,Math.min(8,-bird.vy*0.7)); bird.h=26+Math.max(0,Math.min(6,-bird.vy*0.3)); },50);
+
+  document.getElementById('startScreen').style.display='block';
+})();
+</script>
+
+</body>
+</html>
